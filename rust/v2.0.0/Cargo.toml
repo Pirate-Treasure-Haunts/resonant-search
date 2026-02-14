@@ -1,0 +1,45 @@
+[package]
+name = "resonant_search"
+version = "0.2.0"
+edition = "2021"
+description = "A quantum-resonant local search engine using prime Hilbert spaces"
+license = "Hybrid"
+
+[dependencies]
+# Prime number generation
+primal = "0.3"
+
+# Text processing
+regex = "1"
+
+# Linear algebra and complex numbers
+nalgebra = "0.33"
+num-complex = "0.4"
+
+# File system traversal
+walkdir = "2"
+
+# Serialisation for checkpoints
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# CSV export
+csv = "1"
+
+# Document format support
+zip = "2"
+pdf-extract = "0.7"
+
+# Error handling
+thiserror = "2"
+
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+# Graceful Ctrl+C handling so interactive mode exits cleanly
+ctrlc = "3.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
