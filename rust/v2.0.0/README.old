@@ -1,0 +1,151 @@
+# Quantum-Resonant Local Search Engine v0.2.0
+
+A local-first search engine that indexes text files on your filesystem and ranks them using prime-number Hilbert space embeddings, quantum-inspired scoring, and persistence-theory metrics.
+
+## What Changed from v0.1 (Web Crawler)
+
+The engine has been **completely refactored** from a web crawler into a local document indexer:
+
+| Feature | v0.1 (Web) | v0.2 (Local) |
+|---|---|---|
+| Document source | HTTP crawling | Local filesystem |
+| Async runtime | Tokio + reqwest | Synchronous (no runtime) |
+| Dependencies | 12 crates | 10 crates (no network deps) |
+| Entropy model | Shannon only | Shannon + combinatorial (small-n) + adaptive blend |
+| Tokenizer | Word-boundary regex | Word-mode **or** resonant phase segmentation |
+| Error handling | `unwrap()` / ad hoc | `thiserror`-based `Result<T>` throughout |
+| Unsafe code | `unsafe impl Send/Sync` | **None** |
+| File formats | HTML only | txt, md, html, rs, py, toml, json, csv, c/cpp, js/ts, sh, yaml |
+
+### New: Small-n Combinatorial Entropy
+
+From the Mathphye article on the Shannon entropy generalisation: for token sets with fewer than ~64 symbols, the classical Shannon formula `H = -Σ p log p` is an unreliable approximation. The engine now uses:
+
+```
+S(N, x) = ln Γ(N+1) − ln Γ(x+1) − ln Γ(N−x+1)   [= ln C(N,x)]
+```
+
+This is the log of the binomial coefficient — exact for any N, converging to Shannon for large N. An `adaptive_entropy()` function blends both measures with a smooth crossfade between 64 and 128 tokens.
+
+### New: Resonant Segmentation
+
+Ported from the Python `ResoTokenizer`: instead of splitting on word boundaries, the resonant segmenter builds character n-gram hash embeddings over a sliding window and cuts segments where the cosine similarity ("phase") drops — detecting semantic phase transitions in the text. Each unique segment maps to a prime, just like words do in the default mode.
+
+## Quick Start
+
+```bash
+# Build
+cargo build --release
+
+# Run (pass a directory to index)
+cargo run --release -- /path/to/your/documents
+
+# Or run interactively (you'll be prompted for a directory)
+cargo run --release
+```
+
+### Interactive Commands
+
+Once the search loop is running:
+
+| Command | Action |
+|---|---|
+| `<query text>` | Search the index |
+| `export` | Export index metadata to `data/index_export.csv` |
+| `stats` | Show index statistics |
+| `quit` | Exit |
+
+### Configuration Prompts
+
+On startup you'll be asked to configure:
+
+- **Quantum scoring** — complex resonance + biorthogonal matching (default: on)
+- **Persistence scoring** — thermodynamic stability metrics (default: on)
+- **Fragility α** — sensitivity to entropy-induced decay (default: 0.2)
+- **Entropy weight** — how much entropy delta affects scoring (default: 0.1)
+- **Resonant segmentation** — phase-based segmentation vs word-mode (default: word)
+
+## Architecture
+
+```
+src/
+├── main.rs           Interactive CLI
+├── lib.rs            Module declarations & re-exports
+├── error.rs          thiserror-based error types
+├── tokenizer.rs      Prime tokenizer (word + resonant modes)
+├── prime_hilbert.rs  Hilbert space vector operations
+├── entropy.rs        Shannon, combinatorial, adaptive entropy
+├── quantum_types.rs  Complex matrix algebra (Lindblad, etc.)
+├── loader.rs         Local filesystem document ingestion
+└── engine.rs         Search engine core
+```
+
+### Scoring Pipeline
+
+Each query produces three scores per document:
+
+1. **Standard**: `resonance − entropy_weight × |Δentropy|`
+   - `resonance` = sparse dot product of prime vectors
+   - `Δentropy` = absolute difference in adaptive entropy
+
+2. **Quantum** (optional): `0.6·Re(z) + 0.2·|Im(z)| + 0.2·biorthogonal`
+   - Complex resonance with time-decay imaginary component
+   - Biorthogonal scoring using left/right vector pairs
+
+3. **Persistence** (optional): `S(η) × exp(−w·Δentropy)`
+   - `S(η) = exp[−α(1−η)(Q/T)]` — survival probability
+   - η = reversibility, Q = entropy pressure, T = buffering capacity
+
+These are combined with configurable weights:
+- Both on: 50% standard + 25% quantum + 25% persistence
+- Quantum only: 70% standard + 30% quantum
+- Persistence only: 70% standard + 30% persistence
+
+### Quantum Jump Feedback
+
+After each search, documents resonating with the query undergo a "quantum jump":
+- Their reversibility increases proportionally to match strength
+- Their timestamp freshens (moves halfway toward now)
+- A snapshot of their current vector is added to their history
+
+This means the engine **learns from your queries** — frequently relevant documents become more prominent over time.
+
+## Theory Background
+
+This engine draws from:
+
+- **"Symbolic Entropy and Resonance Collapse"** (Schepis) — prime-encoded Hilbert spaces where tokens are mapped to primes and semantic similarity is measured by vector overlap
+- **"Riemann Resonance"** (Schepsis) — the zeta function as a resonance-measurement operator in prime-eigenstate space
+- **"The Shannon Entropy Generalization"** (Mathphye) — combinatorial entropy `ln C(N,x)` as the exact small-n foundation from which Shannon emerges
+- **Open Quantum Systems** — Lindblad master equations and non-Hermitian dynamics modelling information decay
+- **Persistence Theory** — thermodynamic framework evaluating structural stability under entropy pressure
+
+## Dependencies
+
+| Crate | Purpose |
+|---|---|
+| `primal` | Prime number generation |
+| `regex` | Word-boundary tokenization |
+| `nalgebra` | Complex matrix algebra |
+| `num-complex` | Complex number type |
+| `walkdir` | Recursive directory traversal |
+| `serde` + `serde_json` | Checkpoint serialisation |
+| `csv` | Index export |
+| `thiserror` | Error type derivation |
+| `log` + `env_logger` | Structured logging |
+
+## Performance Notes
+
+- Indexing ~10,000 files takes a few seconds on modern hardware
+- The dense vector dimension is 1024 — tune `DENSE_DIM` in `engine.rs` if needed
+- The `update_relationships()` call in `search()` is O(n²) over documents; for very large indices (>50k docs), consider sampling
+- Files over 16 MiB are skipped by default (`MAX_FILE_SIZE` in `loader.rs`)
+
+## Logging
+
+Set the `RUST_LOG` environment variable to control verbosity:
+
+```bash
+RUST_LOG=debug cargo run --release -- ./docs
+RUST_LOG=warn cargo run --release -- ./docs
+```
